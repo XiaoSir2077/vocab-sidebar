@@ -30,6 +30,10 @@
   };
 
   const el = {
+    pageTitle: document.getElementById("pageTitle"),
+    vocabView: document.getElementById("vocabView"),
+    settingsView: document.getElementById("settingsView"),
+    navButtons: [...document.querySelectorAll(".nav-button")],
     form: document.getElementById("lookupForm"),
     termInput: document.getElementById("termInput"),
     lookupBtn: document.getElementById("lookupBtn"),
@@ -63,6 +67,21 @@
     el.status.textContent = message || "";
     el.status.className = `status${type ? ` ${type}` : ""}`;
     el.status.hidden = !message;
+  }
+
+  function switchView(view) {
+    const showSettings = view === "settings";
+    el.vocabView.hidden = showSettings;
+    el.settingsView.hidden = !showSettings;
+    el.pageTitle.textContent = showSettings ? "设置" : "词汇";
+    el.countBadge.hidden = showSettings;
+    el.navButtons.forEach((button) => {
+      const active = button.dataset.view === view;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    window.scrollTo(0, 0);
   }
 
   function normalizeSettings(value) {
@@ -103,18 +122,57 @@
 
   function renderWords() {
     const words = sortedWords();
+    const openIds = new Set();
+    el.wordList.querySelectorAll("details[open]").forEach((item) => {
+      if (item.dataset.wordId) openIds.add(item.dataset.wordId);
+    });
+
     el.countBadge.textContent = String(words.length);
     el.exportBtn.disabled = words.length === 0;
     el.emptyState.hidden = words.length > 0;
     el.wordList.replaceChildren();
 
     words.forEach((word) => {
-      const item = makeElement("article", "word-item");
-      const top = makeElement("div", "word-top");
-      const title = makeElement("div", "word-title");
-      title.append(makeElement("h3", "", word.term));
-      if (word.pos) title.append(makeElement("span", "word-pos", word.pos));
+      const item = makeElement("details", "word-item");
+      item.dataset.wordId = word.id || word.term;
+      item.open = openIds.has(item.dataset.wordId);
 
+      const summary = makeElement("summary", "word-summary");
+      const summaryMain = makeElement("span", "word-summary-main");
+      const title = makeElement("span", "word-title");
+      title.append(makeElement("span", "word-term", word.term));
+      if (word.pos) title.append(makeElement("span", "word-pos", word.pos));
+      summaryMain.append(title);
+      summaryMain.append(makeElement(
+        "span",
+        "word-definition",
+        word.definition || "未填写释义"
+      ));
+      summary.append(summaryMain, makeElement("span", "word-chevron"));
+      item.append(summary);
+
+      const details = makeElement("div", "word-details");
+      if (word.note) details.append(makeElement("p", "word-note", word.note));
+      if (word.context) {
+        details.append(makeElement("blockquote", "word-context", word.context));
+      }
+
+      const meta = makeElement("div", "word-meta");
+      const source = XLExt.safeHttpUrl(word.url);
+      if (source) {
+        const link = makeElement("a", "", word.title || "查看原文");
+        link.href = source;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.title = word.title || source;
+        meta.append(link);
+      }
+      if (word.createdAt) {
+        meta.append(makeElement("time", "word-time", XLExt.formatDate(word.createdAt)));
+      }
+      if (meta.childNodes.length) details.append(meta);
+
+      const actions = makeElement("div", "word-actions");
       const remove = makeElement("button", "delete-button", "删除");
       remove.type = "button";
       remove.setAttribute("aria-label", `删除 ${word.term}`);
@@ -130,36 +188,10 @@
           setStatus("删除失败，请重试。", "error");
         }
       });
+      actions.append(remove);
+      details.append(actions);
 
-      top.append(title, remove);
-      item.append(top);
-      item.append(makeElement(
-        "p",
-        "word-definition",
-        word.definition || "未填写释义"
-      ));
-      if (word.note) item.append(makeElement("p", "word-note", word.note));
-      if (word.context) {
-        const context = makeElement("blockquote", "word-context", word.context);
-        item.append(context);
-      }
-
-      const meta = makeElement("div", "word-meta");
-      const source = XLExt.safeHttpUrl(word.url);
-      if (source) {
-        const link = makeElement("a", "", word.title || "查看原文");
-        link.href = source;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.title = word.title || source;
-        meta.append(link);
-      } else {
-        meta.append(makeElement("span", "", ""));
-      }
-      if (word.createdAt) {
-        meta.append(makeElement("time", "word-time", XLExt.formatDate(word.createdAt)));
-      }
-      item.append(meta);
+      item.append(details);
       el.wordList.append(item);
     });
 
@@ -364,6 +396,7 @@
       return;
     }
 
+    switchView("vocab");
     const queryId = ++state.queryId;
     state.current = {
       term,
@@ -487,6 +520,10 @@
   }
 
   function bindEvents() {
+    el.navButtons.forEach((button) => {
+      button.addEventListener("click", () => switchView(button.dataset.view));
+    });
+
     el.form.addEventListener("submit", (event) => {
       event.preventDefault();
       startLookup(el.termInput.value);
