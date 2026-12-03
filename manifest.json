@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "生词侧边栏",
+  "version": "1.0.2",
+  "description": "在任意网页划词查词，保存生词，并导出 Markdown 生词本。",
+  "permissions": [
+    "storage",
+    "contextMenus",
+    "sidePanel",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "shared.js",
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "打开生词侧边栏"
+  }
+}
