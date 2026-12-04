@@ -13,12 +13,35 @@
   document.querySelectorAll("[data-xl-lookup]").forEach((node) => node.remove());
 
   let host = null;
-  let button = null;
+  let toolbar = null;
+  let queryButton = null;
+  let conceptButton = null;
+  let toast = null;
   let currentPayload = null;
   let hintTimer = null;
   let selectionTimer = null;
   let lastAutoSignature = "";
   let lastAutoAt = 0;
+
+  const activity = {
+    mouseUpAt: 0,
+    keyUpAt: 0,
+    selectionChangeAt: 0,
+    lastMessageError: "",
+    lastMessageErrorAt: 0
+  };
+
+  function makePayload(raw, context) {
+    const term = XLExt.cleanSelection(raw);
+    if (!XLExt.isConceptTerm(term)) return null;
+    return {
+      term,
+      canLookup: XLExt.isLookupTerm(raw),
+      context,
+      title: document.title,
+      url: location.href
+    };
+  }
 
   function selectedInput() {
     const active = document.activeElement;
@@ -31,68 +54,54 @@
     if (start == null || end == null || end <= start) return null;
 
     const value = active.value || "";
-    const term = XLExt.clean(value.slice(start, end));
-    if (!XLExt.isLookupTerm(term)) return null;
-
-    return {
-      term,
-      context: value.slice(Math.max(0, start - 100), Math.min(value.length, end + 160)),
-      title: document.title,
-      url: location.href
-    };
+    return makePayload(
+      value.slice(start, end),
+      value.slice(Math.max(0, start - 100), Math.min(value.length, end + 160))
+    );
   }
 
   function selectedPageText() {
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
 
-    const term = XLExt.clean(selection.toString());
-    if (!XLExt.isLookupTerm(term)) return null;
-
     const range = selection.getRangeAt(0);
-    return {
-      term,
-      context: XLExt.contextFrom(range.commonAncestorContainer, term),
-      title: document.title,
-      url: location.href
-    };
+    const payload = makePayload(
+      selection.toString(),
+      XLExt.contextFrom(range.commonAncestorContainer, selection.toString())
+    );
+    return payload;
   }
 
   function getPayload() {
     return selectedInput() || selectedPageText();
   }
 
-  function resetButton() {
-    if (!button) return;
-    button.textContent = "查词";
-    button.style.transform = "";
-    button.style.width = "";
-    button.style.maxWidth = "";
-    button.style.whiteSpace = "";
-    button.style.textAlign = "";
+  function asLookupPayload(payload, kind) {
+    const result = { ...payload, kind };
+    if (kind === "word") result.term = XLExt.clean(payload.term);
+    delete result.canLookup;
+    return result;
+  }
+
+  function rememberMessageError(error) {
+    activity.lastMessageError = String(error && error.message || error || "消息连接失败").slice(0, 180);
+    activity.lastMessageErrorAt = Date.now();
   }
 
   function notify(message) {
     ensureUi();
-    currentPayload = null;
     clearTimeout(hintTimer);
-    button.textContent = message;
-    button.style.left = "50%";
-    button.style.top = "14px";
-    button.style.transform = "translateX(-50%)";
-    button.style.width = "max-content";
-    button.style.maxWidth = "calc(100vw - 16px)";
-    button.style.whiteSpace = "normal";
-    button.style.textAlign = "center";
-    button.style.display = "block";
+    if (toolbar) toolbar.style.display = "none";
+    currentPayload = null;
+    toast.textContent = message;
+    toast.style.display = "block";
     hintTimer = setTimeout(() => {
-      button.style.display = "none";
-      resetButton();
-    }, 3600);
+      toast.style.display = "none";
+    }, 4200);
   }
 
   function ensureUi() {
-    if (host && button) return;
+    if (host && toolbar && toast) return;
 
     host = document.createElement("div");
     host.setAttribute("data-xl-lookup", "");
@@ -107,63 +116,126 @@
     const shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = `
-      button {
+      .toolbar {
         position: fixed;
+        display: none;
+        gap: 4px;
+        padding: 3px;
+        border: 1px solid rgba(22, 119, 255, .16);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, .98);
+        box-shadow: 0 4px 16px rgba(25, 42, 70, .16);
         pointer-events: auto;
-        border: 0;
-        border-radius: 8px;
-        padding: 7px 12px;
-        background: #1677ff;
-        color: #fff;
-        font: 600 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
-        box-shadow: 0 4px 14px rgba(22, 119, 255, .32);
-        cursor: pointer;
       }
-      button:hover { background: #0958d9; }
+      button {
+        border: 0;
+        border-radius: 7px;
+        padding: 6px 10px;
+        font: 600 12px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .query { background: #1677ff; color: #fff; }
+      .query:hover { background: #0958d9; }
+      .concept { background: #eef5ff; color: #0958d9; }
+      .concept:hover { background: #dceaff; }
       button:active { transform: translateY(1px); }
+      .toast {
+        position: fixed;
+        left: 50%;
+        top: 14px;
+        display: none;
+        max-width: calc(100vw - 24px);
+        transform: translateX(-50%);
+        border-radius: 9px;
+        padding: 9px 13px;
+        background: rgba(23, 32, 51, .95);
+        color: #fff;
+        font: 500 12px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, .2);
+        pointer-events: none;
+      }
     `;
 
-    button = document.createElement("button");
-    button.type = "button";
-    button.textContent = "查词";
-    button.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-    });
-    button.addEventListener("mouseup", (event) => event.stopPropagation());
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const payload = currentPayload;
-      hide();
-      if (!payload) return;
+    toolbar = document.createElement("div");
+    toolbar.className = "toolbar";
+    queryButton = document.createElement("button");
+    queryButton.type = "button";
+    queryButton.className = "query";
+    queryButton.textContent = "查词";
+    conceptButton = document.createElement("button");
+    conceptButton.type = "button";
+    conceptButton.className = "concept";
+    conceptButton.textContent = "解释";
 
-      try {
-        chrome.runtime.sendMessage({ type: "OPEN_LOOKUP", payload }, (response) => {
-          if (chrome.runtime.lastError) {
-            notify("扩展连接已更新，请刷新网页后重试");
-            return;
-          }
-          if (!response || !response.ok) {
-            notify("查询未发送，请刷新网页或使用右键菜单");
-          } else if (response.opened === false) {
-            notify("已记录；若侧栏未打开，请点扩展图标");
-          }
-        });
-      } catch {
-        notify("扩展连接已更新，请刷新网页后重试");
-      }
+    [queryButton, conceptButton].forEach((button) => {
+      button.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      });
+      button.addEventListener("mouseup", (event) => event.stopPropagation());
     });
 
-    shadow.append(style, button);
+    queryButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      sendOpenLookup("word");
+    });
+    conceptButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      // 阻止延迟的自动查词与概念查询同时进入侧栏。
+      clearTimeout(selectionTimer);
+      selectionTimer = null;
+      sendOpenLookup("concept");
+    });
+
+    toolbar.append(queryButton, conceptButton);
+    toast = document.createElement("div");
+    toast.className = "toast";
+    toast.setAttribute("role", "status");
+    shadow.append(style, toolbar, toast);
     (document.documentElement || document.body).append(host);
+  }
+
+  function sendOpenLookup(kind) {
+    const payload = currentPayload;
+    hide();
+    if (!payload) return;
+
+    let message;
+    try {
+      message = { type: "OPEN_LOOKUP", payload: asLookupPayload(payload, kind) };
+    } catch {
+      notify("选区内容无法读取，请重新选择或使用右键菜单。");
+      return;
+    }
+
+    try {
+      chrome.runtime.sendMessage(message, (response) => {
+        const error = chrome.runtime.lastError;
+        if (error) {
+          rememberMessageError(error);
+          notify("扩展连接已更新，请刷新网页后重试，或使用右键菜单。");
+          return;
+        }
+        if (!response || !response.ok) {
+          notify("查询未发送，请刷新网页或使用右键菜单。");
+        } else if (response.opened === false) {
+          notify("已记录；若侧栏未打开，请点扩展图标。");
+        }
+      });
+    } catch (error) {
+      rememberMessageError(error);
+      notify("扩展连接已更新，请刷新网页后重试，或使用右键菜单。");
+    }
   }
 
   function hide() {
     clearTimeout(selectionTimer);
     selectionTimer = null;
     currentPayload = null;
-    if (button) button.style.display = "none";
+    if (toolbar) toolbar.style.display = "none";
   }
 
   function show(payload) {
@@ -173,9 +245,10 @@
     }
 
     clearTimeout(hintTimer);
+    if (toast) toast.style.display = "none";
     ensureUi();
-    resetButton();
     currentPayload = payload;
+    queryButton.hidden = !payload.canLookup;
 
     let rect = { left: 0, top: 0, width: 0, bottom: 0 };
     const selection = window.getSelection();
@@ -184,22 +257,30 @@
       if (bounds && (bounds.width || bounds.height)) rect = bounds;
     }
 
-    const width = 64;
+    const width = payload.canLookup ? 122 : 66;
     const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.left + rect.width / 2 - width / 2));
-    const above = rect.top > 42;
-    const top = above ? rect.top - 36 : Math.max(8, Math.min(window.innerHeight - 40, rect.bottom + 8));
+    const above = rect.top > 46;
+    const top = above ? rect.top - 40 : Math.max(8, Math.min(window.innerHeight - 42, rect.bottom + 8));
 
-    button.style.display = "block";
-    button.style.left = `${Math.round(left)}px`;
-    button.style.top = `${Math.round(top)}px`;
+    toolbar.style.display = "flex";
+    toolbar.style.left = `${Math.round(left)}px`;
+    toolbar.style.top = `${Math.round(top)}px`;
   }
 
   function sendAutoLookup(payload) {
+    let message;
     try {
-      chrome.runtime.sendMessage({ type: "AUTO_LOOKUP", payload }, (response) => {
+      message = { type: "AUTO_LOOKUP", payload: asLookupPayload(payload, "word") };
+    } catch {
+      show(payload);
+      return;
+    }
+
+    try {
+      chrome.runtime.sendMessage(message, (response) => {
         if (currentPayload !== payload) return;
         if (chrome.runtime.lastError || !response || !response.handled) {
-          // 侧栏未打开时，保留原来的“查词”按钮作为手动打开入口。
+          // 侧栏未打开时，保留“查词 / 解释”入口供手动打开。
           show(payload);
           return;
         }
@@ -226,7 +307,9 @@
       lastAutoSignature = signature;
       lastAutoAt = now;
       currentPayload = payload;
-      sendAutoLookup(payload);
+
+      if (payload.canLookup) sendAutoLookup(payload);
+      else show(payload);
     }, 180);
   }
 
@@ -238,30 +321,63 @@
 
   function onMouseUp(event) {
     if (isFromUi(event)) return;
+    activity.mouseUpAt = Date.now();
     scheduleSelection();
   }
 
   function onKeyUp(event) {
     const selectAll = (event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === "a";
-    if (event.key === "Shift" || event.key.startsWith("Arrow") || selectAll) scheduleSelection();
+    if (event.key === "Shift" || event.key.startsWith("Arrow") || selectAll) {
+      activity.keyUpAt = Date.now();
+      scheduleSelection();
+    }
+  }
+
+  function onSelectionChange() {
+    activity.selectionChangeAt = Date.now();
   }
 
   function onMouseDown(event) {
     if (!isFromUi(event)) hide();
   }
 
+  function onRuntimeMessage(message, _sender, sendResponse) {
+    if (!message) return;
+    if (message.type === "SHOW_TOAST") {
+      notify(XLExt.norm(message.message) || "查询未执行，请重试。");
+      sendResponse({ ok: true });
+      return false;
+    }
+    if (message.type !== "PING_DIAGNOSTICS") return;
+    const payload = getPayload();
+    sendResponse({
+      ok: true,
+      hasSelection: Boolean(payload),
+      canLookup: Boolean(payload && payload.canLookup),
+      term: payload ? payload.term : "",
+      activity: { ...activity }
+    });
+  }
+
   function cleanup() {
     document.removeEventListener("mouseup", onMouseUp, true);
     document.removeEventListener("keyup", onKeyUp, true);
     document.removeEventListener("mousedown", onMouseDown, true);
+    document.removeEventListener("selectionchange", onSelectionChange, true);
     window.removeEventListener("scroll", hide);
     window.removeEventListener("resize", hide);
+    if (chrome.runtime && chrome.runtime.onMessage) {
+      chrome.runtime.onMessage.removeListener(onRuntimeMessage);
+    }
     clearTimeout(hintTimer);
     clearTimeout(selectionTimer);
     selectionTimer = null;
     if (host) host.remove();
     host = null;
-    button = null;
+    toolbar = null;
+    queryButton = null;
+    conceptButton = null;
+    toast = null;
     currentPayload = null;
     if (globalThis.__xlLookupContentCleanup === cleanup) {
       delete globalThis.__xlLookupContentCleanup;
@@ -272,7 +388,11 @@
   document.addEventListener("mouseup", onMouseUp, true);
   document.addEventListener("keyup", onKeyUp, true);
   document.addEventListener("mousedown", onMouseDown, true);
+  document.addEventListener("selectionchange", onSelectionChange, true);
   window.addEventListener("scroll", hide, { passive: true });
   window.addEventListener("resize", hide, { passive: true });
+  if (chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener(onRuntimeMessage);
+  }
   globalThis.__xlLookupContentCleanup = cleanup;
 })();

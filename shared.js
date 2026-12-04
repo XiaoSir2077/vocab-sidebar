@@ -17,6 +17,19 @@
       .trim();
   }
 
+  function cleanSelection(value) {
+    return norm(value)
+      .replace(/^[\s"'“”‘’()[\]{}<>《》【】，。！？；：、,.!?;:]+/, "")
+      .replace(/[\s"'“”‘’()[\]{}<>《》【】，。！？；：、,.!?;:]+$/, "")
+      .slice(0, 80)
+      .trim();
+  }
+
+  function isConceptTerm(value) {
+    const term = cleanSelection(value);
+    return term.length > 0 && /[\p{L}\p{N}]/u.test(term);
+  }
+
   function isLookupTerm(value) {
     const term = clean(value);
     return /[A-Za-z]/.test(term) && term.split(" ").length <= 8;
@@ -24,6 +37,10 @@
 
   function termKey(value) {
     return clean(value).toLowerCase();
+  }
+
+  function selectionKey(value) {
+    return cleanSelection(value).toLocaleLowerCase();
   }
 
   function stems(value) {
@@ -69,8 +86,8 @@
     if (!text) return "";
     if (text.length <= maxLength) return text;
 
-    const needle = termKey(term);
-    const at = needle ? text.toLowerCase().indexOf(needle) : -1;
+    const needle = selectionKey(term);
+    const at = needle ? text.toLocaleLowerCase().indexOf(needle) : -1;
     let start = 0;
     let end = Math.min(text.length, maxLength);
 
@@ -141,16 +158,56 @@
     return lines.join("\n");
   }
 
+  function conceptMarkdown(concepts, exportedAt = Date.now()) {
+    const list = Array.isArray(concepts) ? concepts : [];
+    const lines = [
+      "# 概念本",
+      "",
+      `共 ${list.length} 个概念 · 导出时间：${formatDate(exportedAt)}`,
+      ""
+    ];
+
+    list.forEach((concept, index) => {
+      lines.push(`## ${index + 1}. ${oneLine(concept.term) || "未命名概念"}`, "");
+      if (concept.summary) {
+        lines.push(`**一句话摘要：** ${oneLine(concept.summary)}`, "");
+      }
+      if (concept.explanation) {
+        lines.push(String(concept.explanation).trim(), "");
+      }
+      if (concept.context) {
+        lines.push("> 原文：");
+        lines.push(`> ${oneLine(concept.context)}`, "");
+      }
+
+      const source = safeHttpUrl(concept.url);
+      if (source) {
+        const title = oneLine(concept.title || source).replace(/[\[\]]/g, "\\$&");
+        lines.push(`**来源：** [${title}](${source})`, "");
+      }
+      if (concept.createdAt) {
+        lines.push(`**收录时间：** ${formatDate(concept.createdAt)}`, "");
+      }
+      lines.push("---", "");
+    });
+
+    return lines.join("\n");
+  }
+
   const api = {
     norm,
     clean,
+    cleanSelection,
+    isConceptTerm,
     isLookupTerm,
     termKey,
+    selectionKey,
     stems,
     contextFrom,
     safeHttpUrl,
     formatDate,
-    markdown
+    markdown,
+    conceptMarkdown
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

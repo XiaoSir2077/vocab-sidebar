@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "生词侧边栏",
-  "version": "1.0.2",
-  "description": "在任意网页划词查词，保存生词，并导出 Markdown 生词本。",
+  "version": "1.2.0",
+  "description": "划词查询英语生词，AI 解释任意概念，分别保存并导出 Markdown。",
   "permissions": [
     "storage",
     "contextMenus",

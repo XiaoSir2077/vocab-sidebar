@@ -7,108 +7,193 @@
   <link rel="stylesheet" href="sidepanel.css">
 </head>
 <body>
-  <header class="app-header">
-    <div>
-      <p class="eyebrow">READING VOCAB</p>
-      <h1>我的生词本</h1>
+  <div class="app-shell">
+    <div class="app-content">
+      <header class="app-header">
+        <h1 id="pageTitle">词汇</h1>
+        <span id="countBadge" class="count-badge">0</span>
+      </header>
+
+      <main>
+        <section id="vocabView" class="view" aria-label="词汇">
+          <form id="lookupForm" class="lookup-form">
+            <label class="sr-only" for="termInput">单词或短语</label>
+            <input id="termInput" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="输入单词或短语，详细查询">
+            <button id="lookupBtn" class="button primary" type="submit">查询</button>
+          </form>
+
+          <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+          <section id="resultCard" class="card result-card" hidden>
+            <div class="term-heading">
+              <h2 id="resultTerm"></h2>
+              <span id="phonetic" class="phonetic" hidden></span>
+            </div>
+
+            <div class="field-grid">
+              <label class="field pos-field">
+                <span>词性</span>
+                <input id="posInput" type="text" maxlength="30" placeholder="n. / v.">
+              </label>
+              <label class="field definition-field">
+                <span>释义</span>
+                <textarea id="definitionInput" rows="2" placeholder="可手动补充中文释义"></textarea>
+              </label>
+            </div>
+
+            <label class="field">
+              <span>笔记 / 搭配 / 例句</span>
+              <input id="noteInput" type="text" maxlength="500" placeholder="可选">
+            </label>
+
+            <details id="englishWrap" class="english-wrap" hidden>
+              <summary>英英释义</summary>
+              <div id="englishList"></div>
+            </details>
+
+            <div id="contextWrap" class="context-wrap" hidden>
+              <span class="field-label">原文上下文</span>
+              <blockquote id="context"></blockquote>
+            </div>
+
+            <p id="sourceWrap" class="source-line" hidden>
+              来源：<a id="sourceLink" href="#" target="_blank" rel="noopener noreferrer"></a>
+            </p>
+
+            <div class="save-row">
+              <button id="saveBtn" class="button primary" type="button" disabled>保存生词</button>
+              <span id="savedHint" class="saved-hint"></span>
+            </div>
+          </section>
+
+          <section class="word-section">
+            <div class="list-heading">
+              <h2>全部生词</h2>
+              <button id="exportBtn" class="button export" type="button" disabled>导出 Markdown</button>
+            </div>
+            <div id="emptyState" class="empty-state">
+              <p>还没有生词</p>
+              <span>侧栏打开后，在网页上划词即可自动查询，也可以使用右键菜单。</span>
+            </div>
+            <div id="wordList" class="word-list"></div>
+          </section>
+        </section>
+
+        <section id="conceptView" class="view" aria-label="概念" hidden>
+          <form id="conceptForm" class="lookup-form">
+            <label class="sr-only" for="conceptInput">概念、术语或短语</label>
+            <input id="conceptInput" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="输入 PR、内卷、RAG…">
+            <button id="conceptLookupBtn" class="button primary" type="submit">解释</button>
+          </form>
+
+          <p id="conceptKeyTip" class="status warning" hidden>
+            概念解释需要先配置 AI Key。
+            <button id="conceptGoSettings" class="inline-action" type="button">去设置</button>
+          </p>
+          <div id="conceptStatus" class="status" role="status" aria-live="polite" hidden></div>
+
+          <section id="conceptResultCard" class="card result-card" hidden>
+            <div class="term-heading">
+              <h2 id="conceptResultTerm"></h2>
+            </div>
+
+            <label class="field">
+              <span>一句话摘要</span>
+              <textarea id="conceptSummaryInput" rows="2" maxlength="120" placeholder="它是什么？"></textarea>
+            </label>
+            <label class="field">
+              <span>详细解释</span>
+              <textarea id="conceptExplanationInput" rows="7" maxlength="800" placeholder="原理、背景或使用场景"></textarea>
+            </label>
+
+            <div id="conceptContextWrap" class="context-wrap" hidden>
+              <span class="field-label">原文上下文</span>
+              <blockquote id="conceptContext"></blockquote>
+            </div>
+
+            <p id="conceptSourceWrap" class="source-line" hidden>
+              来源：<a id="conceptSourceLink" href="#" target="_blank" rel="noopener noreferrer"></a>
+            </p>
+
+            <div class="save-row">
+              <button id="conceptSaveBtn" class="button primary" type="button" disabled>保存概念</button>
+              <span id="conceptSavedHint" class="saved-hint"></span>
+            </div>
+          </section>
+
+          <section class="word-section">
+            <div class="list-heading">
+              <h2>全部概念</h2>
+              <button id="conceptExportBtn" class="button export" type="button" disabled>导出 Markdown</button>
+            </div>
+            <div id="conceptEmptyState" class="empty-state">
+              <p>还没有概念卡</p>
+              <span>选中任意文字后点击“解释”，或在这里输入 PR、内卷等术语。</span>
+            </div>
+            <div id="conceptList" class="word-list"></div>
+          </section>
+
+          <section class="diagnostic-card">
+            <div class="diagnostic-copy">
+              <h2>划词没反应？</h2>
+              <p>检查当前网页的选区、脚本和消息连接。</p>
+            </div>
+            <button id="conceptDiagnoseBtn" class="button secondary diagnose-button" type="button">诊断</button>
+            <p id="conceptDiagnosticStatus" class="diagnostic-status" role="status" aria-live="polite" hidden></p>
+          </section>
+        </section>
+
+        <section id="settingsView" class="view" aria-label="设置" hidden>
+          <section class="card settings-card">
+            <div class="settings-head">
+              <h2>AI 释义与概念解释 <span class="optional-tag">英语生词可选</span></h2>
+              <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">获取 Key</a>
+            </div>
+            <p class="settings-help">不填也能使用免费英英词典；填写自己的 Key 后，可显示中文释义、用法笔记，并解释任意概念。两个功能共用这份配置。</p>
+            <form id="settingsForm" class="settings-form">
+              <label class="field">
+                <span>API Key</span>
+                <input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 sk-... API Key">
+              </label>
+              <details class="advanced-settings">
+                <summary>自定义 API 地址和模型</summary>
+                <label class="field">
+                  <span>API Base URL</span>
+                  <input id="aiBase" type="url" required placeholder="https://api.deepseek.com">
+                </label>
+                <label class="field">
+                  <span>模型</span>
+                  <input id="aiModel" type="text" required placeholder="deepseek-chat">
+                </label>
+              </details>
+              <div class="settings-actions">
+                <button class="button primary" type="submit">保存设置</button>
+                <span id="settingsStatus" class="saved-hint" role="status" aria-live="polite"></span>
+              </div>
+            </form>
+          </section>
+
+          <section class="diagnostic-card">
+            <div class="diagnostic-copy">
+              <h2>划词没反应？</h2>
+              <p>诊断当前网页的脚本注入、选区和消息连接；无法识别具体抢占扩展。</p>
+            </div>
+            <button id="settingsDiagnoseBtn" class="button secondary diagnose-button" type="button">开始诊断</button>
+            <p id="settingsDiagnosticStatus" class="diagnostic-status" role="status" aria-live="polite" hidden></p>
+          </section>
+
+          <p class="privacy-note">生词、概念、笔记、设置和 API Key 仅保存在本机浏览器扩展存储中。</p>
+        </section>
+      </main>
     </div>
-    <span id="countBadge" class="count-badge">0</span>
-  </header>
 
-  <main>
-    <form id="lookupForm" class="lookup-form">
-      <label class="sr-only" for="termInput">单词或短语</label>
-      <input id="termInput" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="输入单词或短语">
-      <button id="lookupBtn" class="button primary" type="submit">查询</button>
-    </form>
+    <nav class="side-nav" aria-label="页面导航">
+      <button class="nav-button active" type="button" data-view="vocab" aria-label="词汇" title="词汇" aria-current="page">📚</button>
+      <button class="nav-button nav-ai" type="button" data-view="concept" aria-label="概念" title="概念">AI</button>
+      <button class="nav-button" type="button" data-view="settings" aria-label="设置" title="设置">⚙️</button>
+    </nav>
+  </div>
 
-    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
-
-    <section id="resultCard" class="card result-card" hidden>
-      <div class="term-heading">
-        <h2 id="resultTerm"></h2>
-        <span id="phonetic" class="phonetic" hidden></span>
-      </div>
-
-      <div class="field-grid">
-        <label class="field pos-field">
-          <span>词性</span>
-          <input id="posInput" type="text" maxlength="30" placeholder="n. / v.">
-        </label>
-        <label class="field definition-field">
-          <span>释义</span>
-          <textarea id="definitionInput" rows="2" placeholder="可手动补充中文释义"></textarea>
-        </label>
-      </div>
-
-      <label class="field">
-        <span>笔记 / 搭配 / 例句</span>
-        <input id="noteInput" type="text" maxlength="500" placeholder="可选">
-      </label>
-
-      <details id="englishWrap" class="english-wrap" hidden>
-        <summary>英英释义</summary>
-        <div id="englishList"></div>
-      </details>
-
-      <div id="contextWrap" class="context-wrap" hidden>
-        <span class="field-label">原文上下文</span>
-        <blockquote id="context"></blockquote>
-      </div>
-
-      <p id="sourceWrap" class="source-line" hidden>
-        来源：<a id="sourceLink" href="#" target="_blank" rel="noopener noreferrer"></a>
-      </p>
-
-      <div class="save-row">
-        <button id="saveBtn" class="button primary" type="button" disabled>保存生词</button>
-        <span id="savedHint" class="saved-hint"></span>
-      </div>
-    </section>
-
-    <section class="card settings-card">
-      <div class="settings-head">
-        <h2>DeepSeek 中文释义 <span class="optional-tag">可选</span></h2>
-        <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">获取 Key</a>
-      </div>
-      <p class="settings-help">不填也能使用免费英英词典；填写自己的 Key 后，额外显示中文释义和用法笔记。</p>
-      <form id="settingsForm" class="settings-form">
-        <label class="field">
-          <span>API Key</span>
-          <input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 sk-... API Key">
-        </label>
-        <details class="advanced-settings">
-          <summary>自定义 API 地址和模型</summary>
-          <label class="field">
-            <span>API Base URL</span>
-            <input id="aiBase" type="url" required placeholder="https://api.deepseek.com">
-          </label>
-          <label class="field">
-            <span>模型</span>
-            <input id="aiModel" type="text" required placeholder="deepseek-chat">
-          </label>
-        </details>
-        <div class="settings-actions">
-          <button class="button secondary" type="submit">保存设置</button>
-          <span id="settingsStatus" class="saved-hint" role="status" aria-live="polite"></span>
-        </div>
-      </form>
-    </section>
-
-    <section class="word-section">
-      <div class="list-heading">
-        <h2>已收藏生词</h2>
-        <button id="exportBtn" class="button export" type="button" disabled>导出 Markdown</button>
-      </div>
-      <div id="emptyState" class="empty-state">
-        <p>还没有生词。</p>
-        <span>侧栏打开后，在网页上划词即可自动查询；也可以使用右键菜单。</span>
-      </div>
-      <div id="wordList" class="word-list"></div>
-    </section>
-  </main>
-
-  <footer>释义、笔记、设置和 API Key 仅保存在本机浏览器扩展存储中。</footer>
   <script src="shared.js"></script>
   <script src="sidepanel.js"></script>
 </body>
