@@ -119,10 +119,11 @@
 
   function switchView(view) {
     const names = { vocab: "词汇", concept: "概念", settings: "设置" };
+    if (!names[view]) view = "vocab";
     el.vocabView.hidden = view !== "vocab";
     el.conceptView.hidden = view !== "concept";
     el.settingsView.hidden = view !== "settings";
-    el.pageTitle.textContent = names[view] || "词汇";
+    el.pageTitle.textContent = names[view];
     el.navButtons.forEach((button) => {
       const active = button.dataset.view === view;
       button.classList.toggle("active", active);
@@ -132,6 +133,12 @@
     updateCountBadge();
     updateConceptKeyTip();
     window.scrollTo(0, 0);
+
+    if (view !== "settings") {
+      try {
+        Promise.resolve(chrome.storage.local.set({ lastQueryView: view })).catch(() => {});
+      } catch {}
+    }
   }
 
   function normalizeSettings(value) {
@@ -986,7 +993,8 @@
         words: [],
         concepts: [],
         settings: {},
-        lookupCache: {}
+        lookupCache: {},
+        lastQueryView: "vocab"
       });
       state.words = Array.isArray(data.words) ? data.words : [];
       state.concepts = Array.isArray(data.concepts) ? data.concepts : [];
@@ -997,7 +1005,7 @@
       fillSettings();
       renderWords();
       renderConcepts();
-      updateConceptKeyTip();
+      switchView(data.lastQueryView === "concept" ? "concept" : "vocab");
       bindEvents();
 
       const session = await chrome.storage.session.get("pendingLookup");
