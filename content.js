@@ -15,13 +15,13 @@
   let host = null;
   let toolbar = null;
   let queryButton = null;
-  let conceptButton = null;
   let toast = null;
   let currentPayload = null;
   let hintTimer = null;
   let selectionTimer = null;
   let lastAutoSignature = "";
   let lastAutoAt = 0;
+  let activeKind = "word";
 
   const activity = {
     mouseUpAt: 0,
@@ -163,34 +163,26 @@
     queryButton.type = "button";
     queryButton.className = "query";
     queryButton.textContent = "查词";
-    conceptButton = document.createElement("button");
-    conceptButton.type = "button";
-    conceptButton.className = "concept";
-    conceptButton.textContent = "解释";
 
-    [queryButton, conceptButton].forEach((button) => {
-      button.addEventListener("mousedown", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      });
-      button.addEventListener("mouseup", (event) => event.stopPropagation());
+    queryButton.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
     });
-
+    queryButton.addEventListener("mouseup", (event) => event.stopPropagation());
     queryButton.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      sendOpenLookup("word");
-    });
-    conceptButton.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      // 阻止延迟的自动查词与概念查询同时进入侧栏。
+      // 阻止延迟的自动查询在手动打开侧栏后再次进入。
       clearTimeout(selectionTimer);
       selectionTimer = null;
-      sendOpenLookup("concept");
+      if (activeKind === "word" && currentPayload && !currentPayload.canLookup) {
+        notify("请选择 1–8 个英文单词或短语；如需解释概念，请切换到 AI 概念页或使用右键“AI 解释概念”。");
+        return;
+      }
+      sendOpenLookup(activeKind);
     });
 
-    toolbar.append(queryButton, conceptButton);
+    toolbar.append(queryButton);
     toast = document.createElement("div");
     toast.className = "toast";
     toast.setAttribute("role", "status");
@@ -248,7 +240,10 @@
     if (toast) toast.style.display = "none";
     ensureUi();
     currentPayload = payload;
-    queryButton.hidden = !payload.canLookup;
+    const conceptMode = activeKind === "concept";
+    queryButton.className = conceptMode ? "concept" : "query";
+    queryButton.textContent = conceptMode ? "解释" : payload.canLookup ? "查词" : "仅英文";
+    queryButton.title = !conceptMode && !payload.canLookup ? "点击查看支持范围" : "";
 
     let rect = { left: 0, top: 0, width: 0, bottom: 0 };
     const selection = window.getSelection();
@@ -257,20 +252,20 @@
       if (bounds && (bounds.width || bounds.height)) rect = bounds;
     }
 
-    const width = payload.canLookup ? 122 : 66;
+    toolbar.style.display = "flex";
+    const width = toolbar.getBoundingClientRect().width || (conceptMode ? 66 : 76);
     const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.left + rect.width / 2 - width / 2));
     const above = rect.top > 46;
     const top = above ? rect.top - 40 : Math.max(8, Math.min(window.innerHeight - 42, rect.bottom + 8));
 
-    toolbar.style.display = "flex";
     toolbar.style.left = `${Math.round(left)}px`;
     toolbar.style.top = `${Math.round(top)}px`;
   }
 
-  function sendAutoLookup(payload) {
+  function sendAutoLookup(payload, kind) {
     let message;
     try {
-      message = { type: "AUTO_LOOKUP", payload: asLookupPayload(payload, "word") };
+      message = { type: "AUTO_LOOKUP", payload: asLookupPayload(payload, kind) };
     } catch {
       show(payload);
       return;
@@ -280,7 +275,7 @@
       chrome.runtime.sendMessage(message, (response) => {
         if (currentPayload !== payload) return;
         if (chrome.runtime.lastError || !response || !response.handled) {
-          // 侧栏未打开时，保留“查词 / 解释”入口供手动打开。
+          // 侧栏未打开时，保留当前模块的浮钮供手动打开。
           show(payload);
           return;
         }
@@ -301,14 +296,15 @@
         return;
       }
 
-      const signature = `${payload.term}\n${payload.context}`;
+      const kind = activeKind;
+      const signature = `${kind}\n${payload.term}\n${payload.context}`;
       const now = Date.now();
       if (signature === lastAutoSignature && now - lastAutoAt < 1000) return;
       lastAutoSignature = signature;
       lastAutoAt = now;
       currentPayload = payload;
 
-      if (payload.canLookup) sendAutoLookup(payload);
+      if (kind === "concept" || payload.canLookup) sendAutoLookup(payload, kind);
       else show(payload);
     }, 180);
   }
@@ -359,6 +355,18 @@
     });
   }
 
+  function applyLastQueryView(value) {
+    activeKind = value === "concept" ? "concept" : "word";
+    if (currentPayload && toolbar && toolbar.style.display !== "none") {
+      show(currentPayload);
+    }
+  }
+
+  function onStorageChanged(changes, areaName) {
+    if (areaName !== "local" || !changes || !changes.lastQueryView) return;
+    applyLastQueryView(changes.lastQueryView.newValue);
+  }
+
   function cleanup() {
     document.removeEventListener("mouseup", onMouseUp, true);
     document.removeEventListener("keyup", onKeyUp, true);
@@ -369,6 +377,9 @@
     if (chrome.runtime && chrome.runtime.onMessage) {
       chrome.runtime.onMessage.removeListener(onRuntimeMessage);
     }
+    if (chrome.storage && chrome.storage.onChanged) {
+      chrome.storage.onChanged.removeListener(onStorageChanged);
+    }
     clearTimeout(hintTimer);
     clearTimeout(selectionTimer);
     selectionTimer = null;
@@ -376,7 +387,6 @@
     host = null;
     toolbar = null;
     queryButton = null;
-    conceptButton = null;
     toast = null;
     currentPayload = null;
     if (globalThis.__xlLookupContentCleanup === cleanup) {
@@ -393,6 +403,17 @@
   window.addEventListener("resize", hide, { passive: true });
   if (chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener(onRuntimeMessage);
+  }
+  if (chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener(onStorageChanged);
+  }
+  if (chrome.storage && chrome.storage.local) {
+    try {
+      chrome.storage.local.get({ lastQueryView: "vocab" }, (data) => {
+        if (chrome.runtime.lastError) return;
+        applyLastQueryView(data && data.lastQueryView);
+      });
+    } catch {}
   }
   globalThis.__xlLookupContentCleanup = cleanup;
 })();
